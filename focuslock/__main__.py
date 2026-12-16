@@ -4,7 +4,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -524,7 +524,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if needs_elevation(args):
-            if system.relaunch_as_admin(["--pause", *argv]):
+            elevated = argv if args.command == "gui" or args.pause else ["--pause", *argv]
+            if system.relaunch_as_admin(elevated):
                 print("Opened an administrator window to finish this command.")
                 return 0
             hint = "run your terminal as administrator" if system.IS_WINDOWS else "use sudo"
@@ -537,8 +538,9 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     finally:
-        if args.pause:
-            input("Press Enter to exit...")
+        if args.pause and args.command != "gui" and sys.stdin is not None:
+            with suppress(EOFError, KeyboardInterrupt, OSError):
+                input("Press Enter to exit...")
 
 
 if __name__ == "__main__":

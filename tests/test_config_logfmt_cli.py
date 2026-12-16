@@ -10,6 +10,25 @@ from focuslock.logfmt import format_line, parse_line
 from tests.conftest import ORIGINAL_HOSTS
 
 
+@pytest.mark.parametrize("error", [EOFError, KeyboardInterrupt, OSError])
+def test_pause_handles_interrupted_input(monkeypatch, tmp_path, error):
+    def interrupted(prompt):
+        raise error
+
+    monkeypatch.setattr("builtins.input", interrupted)
+    assert main(["--home", str(tmp_path), "--pause", "init"]) == 0
+
+
+def test_gui_elevation_skips_pause(monkeypatch):
+    calls = []
+    monkeypatch.setattr("focuslock.__main__.needs_elevation", lambda args: True)
+    monkeypatch.setattr(
+        "focuslock.system.relaunch_as_admin", lambda args: calls.append(args) or True
+    )
+    assert main(["gui"]) == 0
+    assert calls == [["gui"]]
+
+
 def test_settings_defaults_and_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     assert load_settings(path) == Settings()

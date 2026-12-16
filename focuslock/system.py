@@ -71,7 +71,12 @@ def relaunch_as_admin(args: list[str]) -> bool:
 def flush_dns() -> bool:
     if not IS_WINDOWS:
         return False
-    result = subprocess.run(["ipconfig", "/flushdns"], capture_output=True, check=False)
+    result = subprocess.run(
+        ["ipconfig", "/flushdns"],
+        capture_output=True,
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
     return result.returncode == 0
 
 

@@ -26,4 +26,7 @@ if missing:
     subprocess.run(["ipconfig", "/flushdns"], check=True)
 
 print("YouTube domains blocked.")
-input("Press Enter to exit...")
+try:
+    input("Press Enter to exit...")
+except (KeyboardInterrupt, EOFError, OSError):
+    pass

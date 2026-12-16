@@ -72,6 +72,20 @@ def test_failed_domain_is_preserved(window, monkeypatch):
     assert window.new_domain.get() == "invalid domain!"
 
 
+def test_add_applies_before_next_tick(window, app, hosts_file):
+    window.new_domain.set("example.org")
+    window._add_domain()
+    assert "Blocking is off" in window.status_text.get()
+    app.start_session("flow")
+    window.new_domain.set("example.net")
+    window._add_domain()
+    text = hosts_file.read_text()
+    for name in ("example.net", "www.example.net"):
+        assert f"0.0.0.0 {name}" in text
+        assert f"::1 {name}" in text
+    assert "Applied to Windows" in window.status_text.get()
+
+
 def test_empty_stats_and_rewards(window):
     window._draw_stats()
     assert window.spend_button.instate(["disabled"])

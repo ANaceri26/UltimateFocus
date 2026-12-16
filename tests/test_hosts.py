@@ -17,8 +17,18 @@ def test_block_adds_marked_section_and_keeps_crlf(hosts: HostsManager, hosts_fil
     assert hosts.block(["youtube.com", "youtu.be"]) == ["youtube.com", "youtu.be"]
     text = hosts_file.read_bytes().decode()
     assert text.startswith(ORIGINAL_HOSTS)
-    assert f"{BEGIN}\r\n0.0.0.0 youtube.com\r\n0.0.0.0 youtu.be\r\n{END}\r\n" in text
+    assert (
+        f"{BEGIN}\r\n0.0.0.0 youtube.com\r\n::1 youtube.com\r\n"
+        f"0.0.0.0 youtu.be\r\n::1 youtu.be\r\n{END}\r\n"
+    ) in text
     assert "\n" not in text.replace("\r\n", "")
+
+
+def test_upgrade_ipv4_only_block(hosts: HostsManager, hosts_file: Path) -> None:
+    hosts_file.write_bytes(f"{BEGIN}\n0.0.0.0 a.com\n{END}\n".encode())
+    hosts.set_managed(["a.com"])
+    assert "::1 a.com" in hosts_file.read_text()
+    assert hosts.blocked() == ["a.com"]
 
 
 def test_block_is_idempotent(hosts: HostsManager, hosts_file: Path) -> None:

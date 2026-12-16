@@ -6,6 +6,7 @@ and the main thread drains it once a second (producer/consumer).
 """
 
 import queue
+import signal
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, simpledialog, ttk
@@ -105,6 +106,9 @@ class FocusLockWindow:
         self._show_page("Focus", animate=False)
         self._refresh()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.bind("<Control-q>", lambda _event: self._on_close())
+        self.root.bind("<Control-c>", self._control_c)
+        self.exit_requested = False
         self._tick_job = self.root.after(200, self._tick)
 
     def _configure_style(self) -> None:
@@ -272,7 +276,7 @@ class FocusLockWindow:
         app_menu = tk.Menu(menu, tearoff=False)
         app_menu.add_command(label="Preferences", command=lambda: self._show_page("Preferences"))
         app_menu.add_separator()
-        app_menu.add_command(label="Quit", command=self._on_close)
+        app_menu.add_command(label="Quit", accelerator="Ctrl+Q", command=self._on_close)
         menu.add_cascade(label="FocusLock", menu=app_menu)
         view = tk.Menu(menu, tearoff=False)
         for index, name in enumerate(self.pages, 1):
@@ -563,6 +567,15 @@ class FocusLockWindow:
             lambda: self.app.add_domains([text], include_www=self.include_www.get())
         ):
             self.new_domain.set("")
+            if not self.app.enforcing():
+                message = "Saved. Blocking is off until your next session or reward expiry."
+            elif self.app.hosts.flush_failed:
+                message = (
+                    "Saved, but Windows could not clear its DNS cache. Retry after restarting."
+                )
+            else:
+                message = "Applied to Windows. If an open site still loads, restart your browser."
+            self.status_text.set(message)
 
     def _ask_password(self, action: str) -> str | None:
         """None means 'no password needed'; '' means the user cancelled."""
@@ -604,6 +617,10 @@ class FocusLockWindow:
     # loop ---------------------------------------------------------------------------------
 
     def _tick(self) -> None:
+        if self.exit_requested:
+            self.exit_requested = False
+            if self._on_close():
+                return
         try:
             self.app.tick()
         except Exception as exc:
@@ -811,7 +828,12 @@ class FocusLockWindow:
             "Up to 50 recent events. Times are local." if rows else "No protection events recorded."
         )
 
-    def _on_close(self) -> None:
+    def _control_c(self, event: tk.Event) -> None:
+        # Keep Ctrl+C available for copying in text and list controls.
+        if not isinstance(event.widget, (ttk.Entry, tk.Entry, tk.Listbox, ttk.Treeview)):
+            self._on_close()
+
+    def _on_close(self) -> bool:
         if self.app.engine.state is not State.IDLE and not messagebox.askyesno(
             "FocusLock",
             "A session is running. If you close FocusLock it stays blocked, the session "
@@ -819,12 +841,13 @@ class FocusLockWindow:
             "\n\nClose anyway?",
             parent=self.root,
         ):
-            return
+            return False
         self._unsubscribe()
         for job in (self._transition_job, self._tick_job):
             if job is not None:
                 self.root.after_cancel(job)
         self.root.destroy()
+        return True
 
 
 def show_error(message: str) -> None:
@@ -847,8 +870,14 @@ def run_gui(app: FocusLockApp, *, with_api: bool = False) -> None:
         app.reconcile()
     except OSError as exc:
         window.status_text.set(f"Cannot edit the hosts file: {exc}")
+
+    def request_exit(_signum: int, _frame: Any) -> None:
+        window.exit_requested = True
+
+    previous = signal.signal(signal.SIGINT, request_exit)
     try:
         window.root.mainloop()
     finally:
+        signal.signal(signal.SIGINT, previous)
         if api is not None:
             api.stop()

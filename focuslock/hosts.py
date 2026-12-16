@@ -63,7 +63,10 @@ class HostsDocument:
     def render(self) -> str:
         lines = list(self.head)
         if self.managed:
-            lines += [BEGIN, *(f"{SINK} {domain}" for domain in self.managed), END]
+            lines.append(BEGIN)
+            for domain in self.managed:
+                lines.extend((f"{SINK} {domain}", f"::1 {domain}"))
+            lines.append(END)
         lines += self.tail
         return self.newline.join(lines) + self.newline if lines else ""
 
@@ -86,6 +89,7 @@ class HostsManager:
         self.path = Path(path)
         self.backup_dir = Path(backup_dir)
         self._flush = flush
+        self.flush_failed = False
         self._lock = threading.Lock()
 
     @property
@@ -172,7 +176,8 @@ class HostsManager:
             before_set, after_set = set(before), set(after)
             added = [domain for domain in after if domain not in before_set]
             removed = [domain for domain in before if domain not in after_set]
-            if added or removed:
+            # Upgrade existing IPv4-only entries and repair missing address families.
+            if added or removed or (after and doc.render() != decode(raw)):
                 doc.managed = after
                 self._commit(raw, doc)
             return added, removed
@@ -184,4 +189,4 @@ class HostsManager:
         self.previous_backup.write_bytes(raw_before)
         atomic_write_bytes(self.path, encode(doc.render()))
         if self._flush:
-            self._flush()
+            self.flush_failed = self._flush() is False
