@@ -76,9 +76,9 @@ class BreakOverlay(tk.Toplevel):
 
 
 class FocusLockWindow:
-    def __init__(self, app: FocusLockApp) -> None:
+    def __init__(self, app: FocusLockApp, *, root: tk.Tk | tk.Toplevel | None = None) -> None:
         self.app = app
-        self.root = tk.Tk()
+        self.root = root if root is not None else tk.Tk()
         self.root.title("FocusLock")
         width = min(1040, self.root.winfo_screenwidth() - 80)
         height = min(740, self.root.winfo_screenheight() - 100)

@@ -7,20 +7,31 @@ import pytest
 from focuslock.gui import FocusLockWindow
 
 
-@pytest.fixture
-def window(app):
+@pytest.fixture(scope="module")
+def tk_root():
+    """Load Tcl/Tk once, as the desktop app does, with a hidden parent for test windows."""
     try:
-        probe = tk.Tk()
+        root = tk.Tk()
     except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    probe.destroy()
-    view = FocusLockWindow(app)
+        if "no display name" in str(exc) or "couldn't connect to display" in str(exc):
+            pytest.skip(f"Tk display unavailable: {exc}")
+        raise
+    root.withdraw()
+    yield root
+    root.destroy()
+
+
+@pytest.fixture
+def window(app, tk_root):
+    view = FocusLockWindow(app, root=tk.Toplevel(tk_root))
     view.root.withdraw()
     yield view
     view._unsubscribe()
     for job in (view._tick_job, view._transition_job):
         if job is not None:
             view.root.after_cancel(job)
+    # Drain pending chart redraws before destroying widgets in the shared interpreter.
+    view.root.update_idletasks()
     view.root.destroy()
 
 
